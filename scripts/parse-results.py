@@ -44,7 +44,7 @@ print(f"PASSED={passed}")
 print(f"FAILED={failed}")
 print(f"SKIPPED={skipped}")
 print(f"DURATION={duration}")
-print(f"PASSRATE={pass_rate}")
+print(f"PASSRATE={pass_rate}%")
 
 failed_specs = []
 

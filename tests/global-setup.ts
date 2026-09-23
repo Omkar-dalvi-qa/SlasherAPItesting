@@ -58,7 +58,14 @@ export default async function globalSetup(): Promise<void> {
     console.log(`[global-setup] using refresh token from REFRESH_TOKEN env var`);
   }
 
-  if (existingToken && jwtSecsLeft(existingToken) > 60) {
+  const tokenExpiresAt = cfg.tokenExpiresAt ? new Date(cfg.tokenExpiresAt) : null;
+  const within30Days   = tokenExpiresAt ? Date.now() < tokenExpiresAt.getTime() : false;
+  if (within30Days) {
+    const daysLeft = Math.floor((tokenExpiresAt!.getTime() - Date.now()) / 86_400_000);
+    console.log(`[global-setup] saved token expires ${cfg.tokenExpiresAt} (${daysLeft}d left)`);
+  }
+
+  if (existingToken && (within30Days || jwtSecsLeft(existingToken) > 60)) {
     const checkUrl = new URL(`${serverUrl}/api/${version}/user/details`);
     checkUrl.searchParams.set('lang_id', langId);
     checkUrl.searchParams.set('deviceId', deviceId);
