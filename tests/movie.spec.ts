@@ -37,8 +37,6 @@ test.describe('Movie', () => {
     expect(Array.isArray(json.data)).toBe(true);
   });
 
-  // Returns data:[] with status:false when the movie has no download options — that
-  // is a valid business response, so we only assert the envelope shape and array type.
   test('GET /movie/:movieId/available_downloads returns download options', async ({ request }) => {
     const res = await request.get(apiPath(`/movie/${MOVIE_ID}/available_downloads`), {
       params: baseQuery(),

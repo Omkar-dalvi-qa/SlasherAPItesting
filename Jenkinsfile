@@ -26,7 +26,6 @@ pipeline {
         stage('Install') {
             steps {
                 sh 'npm ci'
-                sh 'npx playwright install chromium'
             }
         }
 
