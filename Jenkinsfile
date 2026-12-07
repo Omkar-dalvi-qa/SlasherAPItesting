@@ -8,6 +8,8 @@ pipeline {
         PROJECT_NAME                = 'SLASHER'
         PLAYWRIGHT_JSON_OUTPUT_NAME = 'test-results/results.json'
         NOTIFY_TO                   = 'omkar.dalvi@enpointe.io'
+        // Node needs libatomic.so.1, which the Jenkins container lacks and we can't apt-install (no root).
+        LD_LIBRARY_PATH             = "${WORKSPACE}/.libs"
     }
 
     stages {
@@ -25,6 +27,20 @@ pipeline {
 
         stage('Install') {
             steps {
+                // ponytail: Debian-only (Jenkins image is Debian); cached in workspace after first run.
+                sh '''
+                    if [ ! -e .libs/libatomic.so.1 ]; then
+                        . /etc/os-release
+                        ARCH=$(dpkg --print-architecture)
+                        DEB=$(curl -fsSL "https://deb.debian.org/debian/dists/$VERSION_CODENAME/main/binary-$ARCH/Packages.gz" \
+                              | gunzip | awk '/^Package: libatomic1$/{f=1} f && /^Filename:/{print $2; f=0}')
+                        curl -fsSL "https://deb.debian.org/debian/$DEB" -o libatomic.deb
+                        dpkg-deb -x libatomic.deb .libatomic
+                        mkdir -p .libs && cp -L "$(find .libatomic -name libatomic.so.1)" .libs/
+                        rm -rf libatomic.deb .libatomic
+                    fi
+                    node --version
+                '''
                 sh 'npm ci'
             }
         }
@@ -41,7 +57,7 @@ pipeline {
         always {
             script {
                 // ── 1. Parse results ──────────────────────────────────────────
-                def raw = sh(script: 'python3 scripts/parse-results.py', returnStdout: true).trim()
+                def raw = sh(script: 'node scripts/parse-results.js', returnStdout: true).trim()
 
                 def total      = 0
                 def passed     = 0
