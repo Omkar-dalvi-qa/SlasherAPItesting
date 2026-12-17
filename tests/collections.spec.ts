@@ -6,8 +6,8 @@ import { expectSuccessEnvelope } from './utils/assertions';
 const CATEGORY_SLUG = 'exclusive';    // from /home/categories/movie → vc_slug field
 const COLLECTION_ID = '46';           // "BEYOND HUMAN MIND" — from /collections/get-cataloglist
 const COLLECTION_SLUG = 'beyond-human-mind';
-const LG_TYPE = 'movie';
-const C_TYPE = 'genre';
+const LG_TYPE = 'genre';   // URL is /collections/genre/movie/<slug>, not movie/genre
+const C_TYPE = 'movie';
 const LGC_SLUG = 'action';
 
 const authHeaders = () => ({

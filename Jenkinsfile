@@ -7,7 +7,7 @@ pipeline {
     environment {
         PROJECT_NAME                = 'SLASHER'
         PLAYWRIGHT_JSON_OUTPUT_NAME = 'test-results/results.json'
-        NOTIFY_TO                   = 'omkar.dalvi@enpointe.io'
+        NOTIFY_TO                   = 'omkar.dalvi@enpointe.io, nikhil.gehlot@enpointe.io'
         // Node needs libatomic.so.1, which the Jenkins container lacks and we can't apt-install (no root).
         LD_LIBRARY_PATH             = "${WORKSPACE}/.libs"
     }
@@ -96,8 +96,9 @@ pipeline {
                 } catch (e) { }
 
                 // ── 3. Build meta ─────────────────────────────────────────────
-                def buildStatus = failed > 0 ? 'FAILURE' : 'SUCCESS'
-                def statusColor = failed > 0 ? '#8B0000' : '#1a5c1a'
+                // total == 0 means tests never ran (e.g. login failed in global-setup) — that's a failure, not green.
+                def buildStatus = (failed > 0 || total == 0) ? 'FAILURE' : 'SUCCESS'
+                def statusColor = buildStatus == 'FAILURE' ? '#8B0000' : '#1a5c1a'
                 def buildDate   = new Date().format("dd MMM yyyy HH:mm 'UTC'", TimeZone.getTimeZone('UTC'))
 
                 def triggeredBy = 'Jenkins CI'
