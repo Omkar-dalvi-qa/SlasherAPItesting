@@ -23,40 +23,31 @@ export default async function globalSetup(): Promise<void> {
   const email       = cfg.testAccountEmail as string | undefined;
   const otp         = cfg.testAccountOtp   as string | undefined;
 
+  // Playwright wipes test-results/ BEFORE global setup, so test-results/.auth.json never
+  // survives between runs. .auth-cache.json (workspace root, gitignored) does — reusing it
+  // avoids a new OTP every run, which the backend now rate-limits (OTP_RESEND_TOO_SOON).
+  const cacheFile = path.resolve(process.cwd(), '.auth-cache.json');
+  let cached: { authToken?: string; refreshToken?: string } = {};
+  try { cached = JSON.parse(fs.readFileSync(cacheFile, 'utf-8')); } catch { /* first run */ }
+
   const saveTokens = (token: string, refresh: string) => {
     const authFile = path.resolve(process.cwd(), 'test-results/.auth.json');
     fs.mkdirSync(path.dirname(authFile), { recursive: true });
-    fs.writeFileSync(authFile, JSON.stringify({ authToken: token, refreshToken: refresh }));
+    const auth = JSON.stringify({ authToken: token, refreshToken: refresh });
+    fs.writeFileSync(authFile, auth);
+    fs.writeFileSync(cacheFile, auth);
     process.env.AUTH_TOKEN = token;
     console.log(`[global-setup] token saved (${Math.floor(jwtSecsLeft(token) / 60)}m left)`);
   };
 
   // ── Step 1: existing token still valid? ─────────────────────────────────
   // Cheap local expiry check first, then verify the DB session is alive via
-  // /user/details (this endpoint is NOT geo-blocked — Jenkins can reach it).
-  // AUTH_TOKEN env var (Jenkins Secret credential) wins over config.json so a
-  // locally-minted token can be handed to geo-blocked CI without committing it.
-  const existingToken   = (process.env.AUTH_TOKEN ?? cfg.authToken ?? '') as string;
+  // /user/details. Priority: AUTH_TOKEN env var → cached from last run → config.json.
+  const existingToken = (process.env.AUTH_TOKEN || cached.authToken || cfg.authToken || '') as string;
+  if (!process.env.AUTH_TOKEN && cached.authToken) console.log(`[global-setup] using token cached from previous run`);
 
-  // Prefer refresh token in this priority order:
-  //   1. REFRESH_TOKEN env var (Jenkins secret credential — survives workspace rebuilds)
-  //   2. .auth.json from previous run (rotated token from last successful run)
-  //   3. config.json (manual seed; normally empty for security)
-  let existingRefresh = (cfg.refreshToken ?? '') as string;
-  try {
-    const authFile = path.resolve(process.cwd(), 'test-results/.auth.json');
-    if (fs.existsSync(authFile)) {
-      const saved = JSON.parse(fs.readFileSync(authFile, 'utf-8'));
-      if (saved.refreshToken) {
-        existingRefresh = saved.refreshToken;
-        console.log(`[global-setup] using refresh token from previous run (.auth.json)`);
-      }
-    }
-  } catch { /* fall back to config.json refresh token */ }
-  if (process.env.REFRESH_TOKEN) {
-    existingRefresh = process.env.REFRESH_TOKEN;
-    console.log(`[global-setup] using refresh token from REFRESH_TOKEN env var`);
-  }
+  // Refresh token priority: REFRESH_TOKEN env var → cached from last run → config.json.
+  const existingRefresh = (process.env.REFRESH_TOKEN || cached.refreshToken || cfg.refreshToken || '') as string;
 
   const tokenExpiresAt = cfg.tokenExpiresAt ? new Date(cfg.tokenExpiresAt) : null;
   const within30Days   = tokenExpiresAt ? Date.now() < tokenExpiresAt.getTime() : false;
@@ -124,7 +115,7 @@ export default async function globalSetup(): Promise<void> {
         }
       }
     } else if (loginRes.status !== 403) {
-      console.warn(`[global-setup] login-register failed ${loginRes.status} (not geo-block)`);
+      console.warn(`[global-setup] login-register failed ${loginRes.status} (not geo-block): ${await loginRes.text().catch(() => '')}`);
     } else {
       console.log(`[global-setup] login-register geo-blocked (403) — trying refresh token`);
     }

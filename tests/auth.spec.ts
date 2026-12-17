@@ -2,6 +2,10 @@ import { test, expect } from '@playwright/test';
 import { apiPath, baseQuery, config } from './utils/api';
 import { expectSuccessEnvelope } from './utils/assertions';
 
+// Separate account for tests that send/verify OTPs, so they don't hit the backend's
+// OTP cooldown (OTP_RESEND_TOO_SOON) right after global-setup logs in testAccountEmail.
+const OTP_TEST_EMAIL = 'slasherplay@gmail.com';
+
 const deviceInfo = {
   os: 'Linux',
   device_name: 'playwright-ci',
@@ -39,9 +43,7 @@ test.describe('Auth', () => {
 
   // ── 2. Login flow ────────────────────────────────────────────────────────
   test('POST /auth/user/login-register sends OTP', { tag: '@mutating' }, async ({ request }) => {
-    const email = config.testAccountEmail;
-    test.skip(!email, 'testAccountEmail not set in config.json');
-
+    const email = OTP_TEST_EMAIL;
     const res = await request.post(apiPath('/auth/user/login-register'), {
       params: { ...baseQuery(), resend: 'N' },
       data: { email_or_mobile: email, type: 'login', ...deviceInfo },
@@ -61,9 +63,7 @@ test.describe('Auth', () => {
   });
 
   test('POST /auth/user/verify_otp returns error for wrong OTP', async ({ request }) => {
-    const email = config.testAccountEmail;
-    test.skip(!email, 'testAccountEmail not set in config.json');
-
+    const email = OTP_TEST_EMAIL;
     const res = await request.post(apiPath('/auth/user/verify_otp'), {
       params: baseQuery(),
       data: { otp: '000000', email_or_mobile: email, device_id: config.deviceId, ...deviceInfo },
@@ -167,8 +167,10 @@ test.describe('Auth', () => {
       headers: authHeaders(),
     });
     const json = await expectSuccessEnvelope(res);
-    expect(json.data).toHaveProperty('activeDevices');
-    expect(Array.isArray(json.data.activeDevices)).toBe(true);
+    // Shape changed (intended, per backend): active_device is { data: [...], pagination }.
+    expect(json.data).toHaveProperty('active_device');
+    expect(Array.isArray(json.data.active_device.data)).toBe(true);
+    expect(json.data.active_device).toHaveProperty('pagination');
   });
 
   test('GET /auth/device/current returns current device', async ({ request }) => {
